@@ -47,3 +47,27 @@ export interface FibResult {
   anchorMarkers: number[];
   warnings: string[];
 }
+
+export type OrderSide = "buy" | "sell";
+
+export interface Position {
+  id: number;
+  side: OrderSide;
+  entry: number;
+  lots: number;
+  tp1: number | null;
+  tp2: number | null;
+  sl: number | null;
+  tp1Hit: boolean;
+  openedAt: number;
+}
+
+export interface ClosedTrade {
+  side: OrderSide;
+  lots: number;
+  entry: number;
+  exit: number;
+  pnl: number;
+  reason: string;
+  t: number;
+}

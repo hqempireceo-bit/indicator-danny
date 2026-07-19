@@ -37,7 +37,7 @@ export default function ControlPanel({ settings, onChange, warnings }: ControlPa
   const update = (patch: Partial<FibSettings>) => onChange({ ...settings, ...patch });
 
   return (
-    <div className="flex h-full w-full flex-col gap-5 overflow-y-auto bg-panel p-4 text-sm">
+    <div className="flex w-full flex-col gap-5 text-sm">
       <div>
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           Configuration

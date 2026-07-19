@@ -1,5 +1,5 @@
-// Base chart resolution used by the mock candles (1 hour bars).
-export const CHART_TIMEFRAME_SECONDS = 3600;
+// Base chart resolution — 1 minute bars, matching TwelveData's `interval=1min`.
+export const CHART_TIMEFRAME_SECONDS = 60;
 
 export interface TimeframeOption {
   key: string;
@@ -8,8 +8,10 @@ export interface TimeframeOption {
 }
 
 // Higher-timeframe anchor options offered in the panel. All are multiples of
-// the 1H base resolution so bucket alignment stays simple and exact.
+// the 1-minute base resolution so bucket alignment stays simple and exact.
 export const HTF_OPTIONS: TimeframeOption[] = [
+  { key: "30M", label: "30 Minutes", seconds: 30 * 60 },
+  { key: "1H", label: "1 Hour", seconds: 3600 },
   { key: "4H", label: "4 Hours", seconds: 4 * 3600 },
   { key: "12H", label: "12 Hours", seconds: 12 * 3600 },
   { key: "1D", label: "1 Day", seconds: 24 * 3600 },

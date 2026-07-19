@@ -12,11 +12,12 @@ import {
   ColorType,
   CrosshairMode,
 } from "lightweight-charts";
-import { Candle, FibResult, LineStyleOption } from "@/lib/types";
+import { Candle, FibResult, LineStyleOption, Position } from "@/lib/types";
 
 interface ChartProps {
   candles: Candle[];
   fib: FibResult;
+  positions: Position[];
   lineWidth: number;
   lineStyle: LineStyleOption;
 }
@@ -32,13 +33,14 @@ function toLineStyle(style: LineStyleOption): LineStyle {
   }
 }
 
-export default function Chart({ candles, fib, lineWidth, lineStyle }: ChartProps) {
+export default function Chart({ candles, fib, positions, lineWidth, lineStyle }: ChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const levelSeriesRef = useRef<ISeriesApi<"Line">[]>([]);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const trendSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const positionLinesRef = useRef<IPriceLine[]>([]);
 
   // Create the chart + candlestick series once.
   useEffect(() => {
@@ -86,6 +88,7 @@ export default function Chart({ candles, fib, lineWidth, lineStyle }: ChartProps
       levelSeriesRef.current = [];
       priceLinesRef.current = [];
       trendSeriesRef.current = null;
+      positionLinesRef.current = [];
     };
   }, []);
 
@@ -186,6 +189,64 @@ export default function Chart({ candles, fib, lineWidth, lineStyle }: ChartProps
     ]);
     trendSeriesRef.current = trendSeries;
   }, [fib.trend]);
+
+  // Draw / redraw entry, TP1, TP2 and SL lines for every open position.
+  useEffect(() => {
+    const candleSeries = candleSeriesRef.current;
+    if (!candleSeries) return;
+
+    positionLinesRef.current.forEach((pl) => candleSeries.removePriceLine(pl));
+    positionLinesRef.current = [];
+
+    positions.forEach((p) => {
+      positionLinesRef.current.push(
+        candleSeries.createPriceLine({
+          price: p.entry,
+          color: "#c7ccd1",
+          lineWidth: 1,
+          lineStyle: LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: `#${p.id} entry`,
+        })
+      );
+      if (p.tp1 != null && !p.tp1Hit) {
+        positionLinesRef.current.push(
+          candleSeries.createPriceLine({
+            price: p.tp1,
+            color: "#26b876",
+            lineWidth: 1,
+            lineStyle: LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: "TP1",
+          })
+        );
+      }
+      if (p.tp2 != null) {
+        positionLinesRef.current.push(
+          candleSeries.createPriceLine({
+            price: p.tp2,
+            color: "#26b876",
+            lineWidth: 1,
+            lineStyle: LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: "TP2",
+          })
+        );
+      }
+      if (p.sl != null) {
+        positionLinesRef.current.push(
+          candleSeries.createPriceLine({
+            price: p.sl,
+            color: "#e5484d",
+            lineWidth: 1,
+            lineStyle: LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: "SL",
+          })
+        );
+      }
+    });
+  }, [positions]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }

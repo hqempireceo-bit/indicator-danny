@@ -17,6 +17,7 @@ const Chart = dynamic(() => import("@/components/Chart"), { ssr: false });
 
 export default function Home() {
   const [settings, setSettings] = useState<FibSettings>(DEFAULT_SETTINGS);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const feed = useLiveFeed();
   const trading = useTrading(feed.bid, feed.ask);
   const fib = useMemo(() => computeFibonacci(feed.candles, settings), [feed.candles, settings]);
@@ -64,43 +65,60 @@ export default function Home() {
       )}
 
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1">
           <Chart
             candles={feed.candles}
             fib={fib}
             positions={trading.positions}
+            bid={feed.bid}
+            ask={feed.ask}
             lineWidth={settings.lineWidth}
             lineStyle={settings.lineStyle}
           />
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            title={sidebarOpen ? "Collapse panel" : "Show panel"}
+            aria-label={sidebarOpen ? "Collapse panel" : "Show panel"}
+            className="absolute right-0 top-1/2 z-10 -translate-y-1/2 rounded-l-md border border-r-0 border-border bg-panel px-1 py-3 text-xs text-gray-400 hover:text-gray-100"
+          >
+            {sidebarOpen ? "›" : "‹"}
+          </button>
         </div>
-        <aside className="flex w-80 shrink-0 flex-col divide-y divide-border overflow-y-auto border-l border-border bg-panel">
-          <div className="p-4">
-            <ControlPanel settings={settings} onChange={setSettings} warnings={fib.warnings} />
-          </div>
-          <div className="p-4">
-            <OrderTicket bid={feed.bid} ask={feed.ask} onOrder={trading.placeOrder} />
-          </div>
-          <div className="p-4">
-            <AccountPanel
-              balance={trading.balance}
-              floatingPnl={trading.floatingPnl}
-              equity={trading.equity}
-              marginUsed={trading.marginUsed}
-            />
-          </div>
-          <div className="p-4">
-            <PositionsPanel
-              positions={trading.positions}
-              bid={feed.bid}
-              ask={feed.ask}
-              onClose={(id, side) => {
-                const fill = side === "buy" ? feed.bid : feed.ask;
-                if (fill != null) trading.closePosition(id, 1, "Manual close", fill);
-              }}
-            />
-          </div>
-          <div className="p-4">
-            <TradeLog history={trading.history} />
+        <aside
+          className={`flex shrink-0 flex-col divide-y divide-border overflow-y-auto border-l border-border bg-panel transition-[width] duration-200 ${
+            sidebarOpen ? "w-80" : "w-0 border-l-0"
+          }`}
+        >
+          <div className={sidebarOpen ? "contents" : "hidden"}>
+            <div className="p-4">
+              <ControlPanel settings={settings} onChange={setSettings} warnings={fib.warnings} />
+            </div>
+            <div className="p-4">
+              <OrderTicket bid={feed.bid} ask={feed.ask} onOrder={trading.placeOrder} />
+            </div>
+            <div className="p-4">
+              <AccountPanel
+                balance={trading.balance}
+                floatingPnl={trading.floatingPnl}
+                equity={trading.equity}
+                marginUsed={trading.marginUsed}
+              />
+            </div>
+            <div className="p-4">
+              <PositionsPanel
+                positions={trading.positions}
+                bid={feed.bid}
+                ask={feed.ask}
+                onClose={(id, side) => {
+                  const fill = side === "buy" ? feed.bid : feed.ask;
+                  if (fill != null) trading.closePosition(id, 1, "Manual close", fill);
+                }}
+              />
+            </div>
+            <div className="p-4">
+              <TradeLog history={trading.history} />
+            </div>
           </div>
         </aside>
       </div>

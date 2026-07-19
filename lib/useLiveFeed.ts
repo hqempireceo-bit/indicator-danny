@@ -45,18 +45,17 @@ export function useLiveFeed(): LiveFeedState {
         const res = await fetch("/api/candles", { cache: "no-store" });
         const data = await res.json();
         if (cancelled) return;
-        const candles: Candle[] = data.candles ?? [];
+        const nowBucket = Math.floor(Date.now() / 1000 / CHART_TIMEFRAME_SECONDS) * CHART_TIMEFRAME_SECONDS;
+        // The feed's most recent bar may represent the still-open current
+        // bucket rather than a fully closed one — drop it and let the live
+        // quote poll build the current bar instead, so timestamps stay
+        // strictly increasing (a duplicate/out-of-order bucket crashes the
+        // candlestick renderer).
+        const candles: Candle[] = (data.candles ?? []).filter((c: Candle) => c.time < nowBucket);
         const last = candles[candles.length - 1];
-        if (last) {
-          const bucket = Math.floor(last.time / CHART_TIMEFRAME_SECONDS) * CHART_TIMEFRAME_SECONDS;
-          formingRef.current = {
-            time: bucket + CHART_TIMEFRAME_SECONDS,
-            open: last.close,
-            high: last.close,
-            low: last.close,
-            close: last.close,
-          };
-        }
+        formingRef.current = last
+          ? { time: nowBucket, open: last.close, high: last.close, low: last.close, close: last.close }
+          : null;
         setState((s) => ({ ...s, candles, source: data.source, error: data.error ?? null }));
       } catch {
         // Keep whatever candles we already have on a network failure.

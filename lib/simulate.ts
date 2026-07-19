@@ -39,6 +39,36 @@ function seedFromString(s: string): number {
   return h;
 }
 
+export function getBasePrice(symbol: string): number {
+  return BASE_PRICE_BY_SYMBOL[symbol] ?? 1.0;
+}
+
+/** Mutates the last bar with a small random jitter, rolling into a new bar when the
+ * wall-clock crosses an interval boundary — gives the simulated feed a live feel. */
+export function tickCandles(candles: Candle[], symbol: string, interval: string): Candle[] {
+  if (candles.length === 0) return candles;
+  const stepSeconds = INTERVAL_SECONDS[interval] ?? 900;
+  const base = BASE_PRICE_BY_SYMBOL[symbol] ?? 1.0;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const currentBucket = Math.floor(nowSec / stepSeconds) * stepSeconds;
+  const vol = base * 0.00006;
+  const delta = (Math.random() - 0.5) * vol * 2;
+
+  const next = candles.slice();
+  let last = next[next.length - 1];
+  if (currentBucket > last.time) {
+    last = { time: currentBucket, open: last.close, high: last.close, low: last.close, close: last.close };
+    next.push(last);
+  } else {
+    last = { ...last };
+    next[next.length - 1] = last;
+  }
+  last.close = Math.max(last.close + delta, base * 0.4);
+  last.high = Math.max(last.high, last.close);
+  last.low = Math.min(last.low, last.close);
+  return next;
+}
+
 export function generateSimulatedCandles(
   symbol: string,
   interval: string,

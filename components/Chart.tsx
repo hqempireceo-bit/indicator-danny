@@ -11,11 +11,13 @@ import {
   Time,
 } from "lightweight-charts";
 import { Candle, FibResult, FibSettings } from "@/lib/types";
+import { Trade, decimalsForSymbol } from "@/lib/trade";
 
 interface ChartProps {
   candles: Candle[];
   settings: FibSettings;
   fib: FibResult;
+  trade: Trade | null;
 }
 
 const STYLE_MAP: Record<FibSettings["lineStyle"], LineStyle> = {
@@ -23,6 +25,8 @@ const STYLE_MAP: Record<FibSettings["lineStyle"], LineStyle> = {
   dashed: LineStyle.Dashed,
   dotted: LineStyle.Dotted,
 };
+
+const TRADE_LINE_KEYS = ["entry", "sl", "tp1", "tp2", "tp3"] as const;
 
 interface LabelInfo {
   key: string;
@@ -32,12 +36,13 @@ interface LabelInfo {
   color: string;
 }
 
-export default function Chart({ candles, settings, fib }: ChartProps) {
+export default function Chart({ candles, settings, fib, trade }: ChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const labelsLayerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const levelSeriesRef = useRef<Record<string, ISeriesApi<"Line">>>({});
+  const tradeSeriesRef = useRef<Record<string, ISeriesApi<"Line">>>({});
   const trendSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
   const labelsRef = useRef<LabelInfo[]>([]);
 
@@ -85,6 +90,7 @@ export default function Chart({ candles, settings, fib }: ChartProps) {
       chart.remove();
       chartRef.current = null;
       levelSeriesRef.current = {};
+      tradeSeriesRef.current = {};
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -95,18 +101,39 @@ export default function Chart({ candles, settings, fib }: ChartProps) {
     const layer = labelsLayerRef.current;
     if (!chart || !series || !layer) return;
     layer.innerHTML = "";
+
+    const placed: { l: LabelInfo; x: number; y: number; bucket: number }[] = [];
     for (const l of labelsRef.current) {
       const x = chart.timeScale().timeToCoordinate(l.time as Time);
       const y = series.priceToCoordinate(l.price);
       if (x === null || y === null) continue;
+      placed.push({ l, x, y, bucket: Math.round(x / 60) });
+    }
+
+    // Declutter: within the same horizontal neighborhood, keep labels from overlapping vertically.
+    const groups = new Map<number, typeof placed>();
+    for (const p of placed) {
+      const arr = groups.get(p.bucket) ?? [];
+      arr.push(p);
+      groups.set(p.bucket, arr);
+    }
+    const minGap = 13;
+    for (const group of groups.values()) {
+      group.sort((a, b) => a.y - b.y);
+      for (let i = 1; i < group.length; i++) {
+        if (group[i].y - group[i - 1].y < minGap) group[i].y = group[i - 1].y + minGap;
+      }
+    }
+
+    for (const p of placed) {
       const div = document.createElement("div");
-      div.textContent = l.text;
+      div.textContent = p.l.text;
       div.style.position = "absolute";
-      div.style.left = `${x + 6}px`;
-      div.style.top = `${y - 8}px`;
+      div.style.left = `${p.x + 6}px`;
+      div.style.top = `${p.y - 8}px`;
       div.style.fontSize = "11px";
       div.style.fontFamily = "ui-monospace, monospace";
-      div.style.color = l.color;
+      div.style.color = p.l.color;
       div.style.background = "rgba(10,12,18,0.6)";
       div.style.padding = "1px 4px";
       div.style.borderRadius = "3px";
@@ -217,18 +244,65 @@ export default function Chart({ candles, settings, fib }: ChartProps) {
         key: level.key,
         time: end,
         price,
-        text: `[${level.k.toFixed(3)}] (${price.toFixed(5)})`,
+        text: `[${level.k.toFixed(3)}] (${price.toFixed(decimalsForSymbol(settings.symbol))})`,
         color: level.color,
       });
+    }
+
+    // Trade lines: entry / SL / TP1 / TP2 / TP3, spanning from entry time to the latest bar.
+    if (!trade || lastTime === null) {
+      for (const key of TRADE_LINE_KEYS) {
+        if (tradeSeriesRef.current[key]) {
+          chart.removeSeries(tradeSeriesRef.current[key]);
+          delete tradeSeriesRef.current[key];
+        }
+      }
+    } else {
+      const d = decimalsForSymbol(settings.symbol);
+      const defs: Record<(typeof TRADE_LINE_KEYS)[number], { price: number; color: string; width: 1 | 2; text: string }> = {
+        entry: { price: trade.entryPrice, color: "#c7cbd6", width: 1, text: "ENTRY" },
+        sl: { price: trade.sl, color: "#f2545b", width: 2, text: "SL" },
+        tp1: { price: trade.tp1, color: "#3ecf8e", width: 1, text: trade.tp1Hit ? "TP1 ✓" : "TP1" },
+        tp2: { price: trade.tp2, color: "#22b871", width: 1, text: trade.tp2Hit ? "TP2 ✓" : "TP2" },
+        tp3: { price: trade.tp3, color: "#0f9c5c", width: 2, text: "TP3" },
+      };
+      for (const key of TRADE_LINE_KEYS) {
+        const def = defs[key];
+        if (!tradeSeriesRef.current[key]) {
+          tradeSeriesRef.current[key] = chart.addLineSeries({
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+          });
+        }
+        const series = tradeSeriesRef.current[key];
+        series.applyOptions({
+          color: def.color,
+          lineWidth: def.width,
+          lineStyle: key === "entry" ? LineStyle.Dashed : LineStyle.Solid,
+        });
+        const points = [
+          { time: trade.entryTime as UTCTimestamp, value: def.price },
+          { time: lastTime as UTCTimestamp, value: def.price },
+        ].sort((a, b) => (a.time as number) - (b.time as number));
+        series.setData(points);
+        labels.push({
+          key: `trade-${key}`,
+          time: lastTime,
+          price: def.price,
+          text: `${def.text} ${def.price.toFixed(d)}`,
+          color: def.color,
+        });
+      }
     }
 
     labelsRef.current = labels;
     renderLabels();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fib, settings, candles]);
+  }, [fib, settings, candles, trade]);
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full overflow-hidden">
       <div ref={containerRef} className="h-full w-full" />
       <div ref={labelsLayerRef} className="pointer-events-none absolute inset-0" />
     </div>
